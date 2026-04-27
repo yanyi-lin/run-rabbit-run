@@ -1,0 +1,988 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>兔子与狼 · 追击模拟</title>
+    <style>
+        :root {
+            --bg: #f5f0e8;
+            --panel-bg: rgba(255, 255, 255, 0.92);
+            --text: #3e2e1f;
+            --accent: #8b5e3c;
+            --btn-start: #4a7c59;
+            --btn-start-hover: #3d6649;
+            --danger: #c0392b;
+            --safe: #2d6a4a;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            width: 100vw;
+            height: 100vh;
+            height: 100dvh;
+            overflow: hidden;
+            font-family: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
+            background: #e0d7c8;
+            -webkit-tap-highlight-color: transparent;
+            -webkit-user-select: none;
+            user-select: none;
+            touch-action: manipulation;
+        }
+
+        canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            height: 100dvh;
+            display: block;
+            z-index: 1;
+            touch-action: none; /* 防止触摸时页面拖动 */
+        }
+
+        /* 底部控制面板 */
+        .control-panel {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 10;
+            background: var(--panel-bg);
+            border-radius: 20px;
+            padding: 12px 22px;
+            box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18), 0 2px 6px rgba(0, 0, 0, 0.08);
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.6);
+            flex-wrap: wrap;
+            justify-content: center;
+            max-width: 95vw;
+            transition: opacity 0.3s;
+        }
+        .control-panel.disabled-panel {
+            opacity: 0.5;
+            pointer-events: none;
+        }
+
+        .angle-display {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            white-space: nowrap;
+            font-weight: 600;
+            color: var(--text);
+            font-size: 0.95em;
+            background: #fdfaf5;
+            border: 2px solid #c4a87c;
+            border-radius: 10px;
+            padding: 6px 14px;
+        }
+        .angle-value {
+            font-weight: 800;
+            font-size: 1.1em;
+            color: #5e3e1a;
+            min-width: 48px;
+            text-align: center;
+        }
+
+        .btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 25px;
+            font-weight: 700;
+            font-size: 0.95em;
+            cursor: pointer;
+            transition: all 0.25s;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            letter-spacing: 0.4px;
+            box-shadow: 0 3px 10px rgba(0, 0, 0, 0.13);
+            white-space: nowrap;
+            border: 2px solid transparent;
+        }
+        .btn:active {
+            transform: translateY(2px);
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
+        }
+        .btn-start {
+            background: var(--btn-start);
+            color: #fff;
+            border-color: var(--btn-start);
+        }
+        .btn-start:hover:not(:disabled) {
+            background: var(--btn-start-hover);
+            border-color: var(--btn-start-hover);
+        }
+        .btn-start:disabled {
+            background: #b0b0b0;
+            border-color: #b0b0b0;
+            cursor: not-allowed;
+            box-shadow: none;
+            color: #e0e0e0;
+        }
+
+        /* 弹窗遮罩 */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            height: 100dvh;
+            background: rgba(0, 0, 0, 0.55);
+            z-index: 100;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.35s ease;
+        }
+        .modal-overlay.active {
+            opacity: 1;
+            pointer-events: auto;
+        }
+        .modal-dialog {
+            background: #fffef9;
+            border-radius: 22px;
+            padding: 30px 28px 24px;
+            text-align: center;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+            max-width: 380px;
+            width: 90%;
+            transform: translateY(20px);
+            transition: transform 0.35s ease;
+            border: 2px solid #e8e0d0;
+        }
+        .modal-overlay.active .modal-dialog {
+            transform: translateY(0);
+        }
+        .modal-icon {
+            font-size: 4.5em;
+            display: block;
+            margin-bottom: 8px;
+            line-height: 1;
+        }
+        .modal-title {
+            font-size: 1.6em;
+            font-weight: 800;
+            margin-bottom: 6px;
+            letter-spacing: 0.5px;
+        }
+        .modal-subtitle {
+            font-size: 0.95em;
+            color: #6b5d4f;
+            margin-bottom: 20px;
+            line-height: 1.4;
+        }
+        .modal-title.danger {
+            color: #b52b27;
+        }
+        .modal-title.safe {
+            color: #2d6a4a;
+        }
+        .btn-modal-reset {
+            background: #5e3e1a;
+            color: #fff;
+            padding: 12px 30px;
+            border: none;
+            border-radius: 30px;
+            font-weight: 700;
+            font-size: 1em;
+            cursor: pointer;
+            letter-spacing: 0.5px;
+            transition: all 0.25s;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+        }
+        .btn-modal-reset:hover {
+            background: #3e2a12;
+            transform: translateY(-1px);
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+        }
+        .btn-modal-reset:active {
+            transform: translateY(2px);
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+        }
+
+        @media (max-width: 600px) {
+            .control-panel {
+                bottom: 10px;
+                padding: 8px 14px;
+                gap: 8px;
+                border-radius: 16px;
+            }
+            .btn {
+                padding: 8px 16px;
+                font-size: 0.85em;
+                border-radius: 22px;
+            }
+            .angle-display {
+                font-size: 0.8em;
+                padding: 5px 10px;
+            }
+            .angle-value {
+                font-size: 0.9em;
+                min-width: 38px;
+            }
+            .modal-dialog {
+                padding: 22px 18px 18px;
+                border-radius: 18px;
+            }
+            .modal-icon {
+                font-size: 3.5em;
+            }
+            .modal-title {
+                font-size: 1.3em;
+            }
+        }
+        @media (max-width: 380px) {
+            .control-panel {
+                gap: 5px;
+                padding: 6px 10px;
+            }
+            .btn {
+                padding: 7px 12px;
+                font-size: 0.78em;
+            }
+        }
+    </style>
+</head>
+<body>
+    <canvas id="canvas" aria-label="兔子与狼追击模拟场景"></canvas>
+
+    <!-- 底部控制面板 -->
+    <div class="control-panel" id="controlPanel">
+        <div class="angle-display">
+            θ = <span class="angle-value" id="thetaDisplay">30.0°</span>
+        </div>
+        <button class="btn btn-start" id="startBtn">▶ 开始模拟</button>
+    </div>
+
+    <!-- 结果弹窗 -->
+    <div class="modal-overlay" id="modalOverlay">
+        <div class="modal-dialog">
+            <span class="modal-icon" id="modalIcon">🐺</span>
+            <div class="modal-title" id="modalTitle">结果</div>
+            <div class="modal-subtitle" id="modalSubtitle"></div>
+            <button class="btn-modal-reset" id="modalResetBtn">↺ 重新开始</button>
+        </div>
+    </div>
+
+    <script>
+        (function() {
+            // ---------- DOM 元素 ----------
+            const canvas = document.getElementById('canvas');
+            const ctx = canvas.getContext('2d');
+            const thetaDisplay = document.getElementById('thetaDisplay');
+            const startBtn = document.getElementById('startBtn');
+            const controlPanel = document.getElementById('controlPanel');
+            const modalOverlay = document.getElementById('modalOverlay');
+            const modalIcon = document.getElementById('modalIcon');
+            const modalTitle = document.getElementById('modalTitle');
+            const modalSubtitle = document.getElementById('modalSubtitle');
+            const modalResetBtn = document.getElementById('modalResetBtn');
+
+            // ---------- 坐标系参数 (动态) ----------
+            let cx, cy, scale;
+            let canvasW, canvasH;
+            // 固定屏幕比例：A点纵坐标占25%，C点纵坐标占65%
+            const A_SCREEN_RATIO = 0.25;
+            const C_SCREEN_RATIO = 0.65;
+
+            function updateCanvasDimensions() {
+                canvasW = window.innerWidth;
+                canvasH = window.innerHeight;
+                const dpr = Math.min(window.devicePixelRatio || 1, 2);
+                canvas.width = canvasW * dpr;
+                canvas.height = canvasH * dpr;
+                canvas.style.width = canvasW + 'px';
+                canvas.style.height = canvasH + 'px';
+                ctx.setTransform(1, 0, 0, 1, 0, 0);
+                ctx.scale(dpr, dpr);
+
+                // 垂直方向固定比例
+                scale = (C_SCREEN_RATIO - A_SCREEN_RATIO) * canvasH / 3.6; // 3.6米垂直距离
+                cy = A_SCREEN_RATIO * canvasH + 4.6 * scale; // A.y=4.6
+                cx = canvasW * 0.25; // A点x=0在25%宽度处
+
+                // 更新最大允许的x_D
+                maxAllowedXD = (canvasW * 0.95 - cx) / scale;
+                if (maxAllowedXD < 0) maxAllowedXD = 0;
+                // 同时限制不超过 tan(85°)*3.6 以免角度过大产生浮点数问题
+                const theoreticalMax = 3.6 * Math.tan(85 * Math.PI / 180);
+                if (maxAllowedXD > theoreticalMax) maxAllowedXD = theoreticalMax;
+                // 确保当前x_D在范围内
+                if (currentXD > maxAllowedXD) {
+                    currentXD = maxAllowedXD;
+                    updateThetaFromXD();
+                }
+            }
+
+            function toSX(x) { return cx + x * scale; }
+
+            function toSY(y) { return cy - y * scale; }
+
+            // 数学坐标 (y值调整为给河流留空间)
+            const C_y = 1.0;
+            const B_y = 2.8;
+            const A_y = 4.6;
+            const A = { x: 0, y: A_y };
+            const B = { x: 0, y: B_y };
+            const C = { x: 0, y: C_y };
+
+            // ---------- 状态变量 ----------
+            let thetaDeg = 30.0;
+            let currentXD = 3.6 * Math.tan(30 * Math.PI / 180); // 初始D点x坐标
+            let maxAllowedXD = 10; // 将会在resize时更新
+
+            let isDangerous = true;
+            let M1_math = null;
+            let M2_math = null;
+            let D_math = null;
+            let targetDistRabbit = 0;
+            let targetPointMath = null;
+
+            // 动画状态
+            let isAnimating = false;
+            let animationId = null;
+            let animStartTime = 0;
+            let animRabbitPos = { x: 0, y: A_y };
+            let animWolfPos = { x: 0, y: B_y };
+
+            // 拖拽状态
+            let isDragging = false;
+
+            // ---------- 从 xD 更新 θ ----------
+            function updateThetaFromXD() {
+                thetaDeg = Math.atan(currentXD / 3.6) * 180 / Math.PI;
+                if (thetaDeg > 85) thetaDeg = 85;
+                if (thetaDeg < 0) thetaDeg = 0;
+                thetaDisplay.textContent = thetaDeg.toFixed(1) + '°';
+            }
+
+            // 从 θ 更新 xD
+            function updateXDFromTheta() {
+                currentXD = 3.6 * Math.tan(thetaDeg * Math.PI / 180);
+                if (currentXD > maxAllowedXD) currentXD = maxAllowedXD;
+                if (currentXD < 0) currentXD = 0;
+                thetaDeg = Math.atan(currentXD / 3.6) * 180 / Math.PI;
+                thetaDisplay.textContent = thetaDeg.toFixed(1) + '°';
+            }
+
+            // ---------- 几何计算 ----------
+            function computeGeometry(thetaDegInput) {
+                const thetaRad = thetaDegInput * Math.PI / 180;
+                const cosT = Math.cos(thetaRad);
+                const sinT = Math.sin(thetaRad);
+                const dirX = sinT;
+                const dirY = -cosT;
+
+                const a = 1;
+                const b = -4.8 * cosT;
+                const c = 4.32;
+                const discriminant = b * b - 4 * a * c;
+
+                let dangerous = false;
+                let t1 = null,
+                    t2 = null;
+                let M1 = null,
+                    M2 = null;
+
+                if (discriminant >= 0) {
+                    dangerous = true;
+                    const sqrtD = Math.sqrt(discriminant);
+                    t1 = (-b - sqrtD) / (2 * a);
+                    t2 = (-b + sqrtD) / (2 * a);
+                    M1 = {
+                        x: A.x + t1 * dirX,
+                        y: A.y + t1 * dirY
+                    };
+                    M2 = {
+                        x: A.x + t2 * dirX,
+                        y: A.y + t2 * dirY
+                    };
+                }
+
+                // 射线与森林边界 y = C_y 的交点 D
+                let tD = null;
+                let D_pt = null;
+                if (cosT > 0.0001) {
+                    tD = (A.y - C_y) / cosT; // 3.6 / cosT
+                    D_pt = {
+                        x: A.x + tD * dirX,
+                        y: C_y
+                    };
+                } else {
+                    tD = 100;
+                    D_pt = {
+                        x: A.x + 100 * dirX,
+                        y: A.y + 100 * dirY
+                    };
+                }
+
+                return {
+                    thetaRad,
+                    cosT,
+                    sinT,
+                    dirX,
+                    dirY,
+                    dangerous,
+                    t1,
+                    t2,
+                    M1,
+                    M2,
+                    tD,
+                    D: D_pt,
+                };
+            }
+
+            function updateStateFromGeometry() {
+                const geo = computeGeometry(thetaDeg);
+                isDangerous = geo.dangerous;
+                M1_math = geo.M1;
+                M2_math = geo.M2;
+                D_math = geo.D;
+                if (isDangerous) {
+                    targetPointMath = M1_math;
+                    targetDistRabbit = geo.t1;
+                } else {
+                    targetPointMath = D_math;
+                    targetDistRabbit = geo.tD;
+                }
+                return geo;
+            }
+
+            // ---------- 绘制函数 ----------
+            function drawBackground() {
+                // 天空渐变
+                const gradSky = ctx.createLinearGradient(0, 0, 0, toSY(A.y + 0.4));
+                gradSky.addColorStop(0, '#c9e8f7');
+                gradSky.addColorStop(0.7, '#e8f4f8');
+                gradSky.addColorStop(1, '#f5f0e8');
+                ctx.fillStyle = gradSky;
+                ctx.fillRect(0, 0, canvasW, toSY(A.y + 0.4));
+
+                // 河流：从屏幕顶部到A点所在水平线
+                const riverBottomY = toSY(A.y);
+                ctx.fillStyle = '#4fa4d1';
+                ctx.fillRect(0, 0, canvasW, riverBottomY);
+                // 浪花
+                ctx.fillStyle = '#7cc8f0';
+                const waveRadius = scale * 0.22;
+                const waveStep = Math.max(40, scale * 0.5);
+                ctx.beginPath();
+                for (let x = 0; x < canvasW; x += waveStep) {
+                    ctx.arc(x, riverBottomY - waveRadius * 0.4, waveRadius, 0, Math.PI, true);
+                }
+                ctx.fill();
+                ctx.fillStyle = '#ffffff88';
+                const foamRadius = scale * 0.15;
+                const foamStep = Math.max(50, scale * 0.6);
+                ctx.beginPath();
+                for (let x = scale * 0.25; x < canvasW; x += foamStep) {
+                    ctx.arc(x, riverBottomY - foamRadius * 1.6, foamRadius, 0, Math.PI, true);
+                }
+                ctx.fill();
+                ctx.fillStyle = '#ffffffcc';
+                const fontSizeRiver = Math.max(11, Math.min(16, scale * 0.18));
+                ctx.font = `italic ${fontSizeRiver}px "PingFang SC","Microsoft YaHei",sans-serif`;
+                ctx.fillText('🌊 河流', Math.max(15, scale * 0.25), riverBottomY - scale * 0.25);
+
+                // 森林
+                const forestTop = toSY(C_y);
+                const gradForest = ctx.createLinearGradient(0, forestTop, 0, canvasH);
+                gradForest.addColorStop(0, '#3d6b35');
+                gradForest.addColorStop(1, '#1e3d18');
+                ctx.fillStyle = gradForest;
+                ctx.fillRect(0, forestTop, canvasW, canvasH - forestTop);
+
+                const treeCount = Math.floor(canvasW / 58);
+                const treeSpacing = canvasW / (treeCount + 1);
+                for (let i = 0; i < treeCount; i++) {
+                    const tx = treeSpacing * (i + 1) - treeSpacing * 0.15;
+                    const ty = forestTop + scale * 0.2 + (i % 3) * scale * 0.25;
+                    const treeH = scale * 0.45;
+                    ctx.fillStyle = '#2b5525';
+                    ctx.beginPath();
+                    ctx.moveTo(tx, ty + treeH);
+                    ctx.lineTo(tx - treeH * 0.45, ty);
+                    ctx.lineTo(tx + treeH * 0.45, ty);
+                    ctx.closePath();
+                    ctx.fill();
+                    const treeH2 = scale * 0.3;
+                    ctx.beginPath();
+                    ctx.moveTo(tx, ty + treeH2);
+                    ctx.lineTo(tx - treeH2 * 0.4, ty - treeH2 * 0.35);
+                    ctx.lineTo(tx + treeH2 * 0.4, ty - treeH2 * 0.35);
+                    ctx.closePath();
+                    ctx.fill();
+                }
+                ctx.fillStyle = '#4a7a3e';
+                const fontSizeForest = Math.max(11, Math.min(16, scale * 0.18));
+                ctx.font = `italic ${fontSizeForest}px "PingFang SC","Microsoft YaHei",sans-serif`;
+                ctx.fillText('🌲 森林', canvasW - Math.max(80, scale * 1.2), forestTop + scale * 0.38);
+
+                // 森林边界线 l
+                ctx.strokeStyle = '#5a3e1b';
+                ctx.lineWidth = Math.max(3, scale * 0.05);
+                ctx.setLineDash([]);
+                ctx.beginPath();
+                ctx.moveTo(0, forestTop);
+                ctx.lineTo(canvasW, forestTop);
+                ctx.stroke();
+                const fontSizeL = Math.max(11, Math.min(15, scale * 0.17));
+                ctx.fillStyle = '#3e2e1f';
+                ctx.font = `bold ${fontSizeL}px "PingFang SC","Microsoft YaHei",sans-serif`;
+                ctx.fillText('直线 l (森林边界)', canvasW - Math.max(150, scale * 2.2), forestTop - scale * 0.12);
+
+                // 垂线 AC (虚线)
+                ctx.strokeStyle = '#888';
+                ctx.lineWidth = Math.max(1.5, scale * 0.025);
+                ctx.setLineDash([Math.max(6, scale * 0.1), Math.max(5, scale * 0.07)]);
+                ctx.beginPath();
+                ctx.moveTo(toSX(A.x), toSY(A.y));
+                ctx.lineTo(toSX(C.x), toSY(C.y));
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                // 标注点
+                drawPoint(A, '#ff6090', 'A (兔子)', 'top');
+                drawPoint(B, '#555', 'B (狼)', 'left');
+                drawPoint(C, '#333', 'C', 'bottom-right');
+
+                // 距离标注
+                const midAB_y = toSY((A.y + B.y) / 2);
+                const midBC_y = toSY((B.y + C_y) / 2);
+                const labelX = toSX(0) + Math.max(25, scale * 0.35);
+                const fontSizeDist = Math.max(10, Math.min(13, scale * 0.15));
+                ctx.fillStyle = '#5e3e1a';
+                ctx.font = `${fontSizeDist}px "PingFang SC","Microsoft YaHei",sans-serif`;
+                ctx.fillText('1.8 m', labelX, midAB_y);
+                ctx.fillText('1.8 m', labelX, midBC_y);
+                ctx.strokeStyle = '#5e3e1a';
+                ctx.lineWidth = 1;
+                const tickX = toSX(0);
+                ctx.beginPath();
+                ctx.moveTo(tickX - scale * 0.06, midAB_y);
+                ctx.lineTo(tickX + scale * 0.06, midAB_y);
+                ctx.moveTo(tickX - scale * 0.06, midBC_y);
+                ctx.lineTo(tickX + scale * 0.06, midBC_y);
+                ctx.stroke();
+            }
+
+            function drawPoint(ptMath, color, label, labelPos) {
+                const sx = toSX(ptMath.x);
+                const sy = toSY(ptMath.y);
+                const radius = Math.max(6, Math.min(10, scale * 0.11));
+                ctx.fillStyle = color;
+                ctx.beginPath();
+                ctx.arc(sx, sy, radius, 0, 2 * Math.PI);
+                ctx.fill();
+                ctx.strokeStyle = '#fff';
+                ctx.lineWidth = Math.max(2, radius * 0.28);
+                ctx.stroke();
+                ctx.fillStyle = '#1a1a1a';
+                const fontSizePt = Math.max(11, Math.min(15, scale * 0.18));
+                ctx.font = `bold ${fontSizePt}px "PingFang SC","Microsoft YaHei",sans-serif`;
+                let offsetX = 0,
+                    offsetY = 0;
+                switch (labelPos) {
+                    case 'top':
+                        offsetY = -radius - fontSizePt * 0.7;
+                        break;
+                    case 'bottom':
+                        offsetY = radius + fontSizePt * 0.9;
+                        break;
+                    case 'left':
+                        offsetX = -radius - fontSizePt * 1.1;
+                        break;
+                    case 'right':
+                        offsetX = radius + fontSizePt * 0.5;
+                        break;
+                    case 'bottom-right':
+                        offsetX = radius * 0.8;
+                        offsetY = radius + fontSizePt * 0.8;
+                        break;
+                    case 'top-left':
+                        offsetX = -radius - fontSizePt * 0.9;
+                        offsetY = -radius - fontSizePt * 0.5;
+                        break;
+                    default:
+                        offsetY = -radius - fontSizePt * 0.7;
+                }
+                ctx.fillText(label, sx + offsetX, sy + offsetY);
+            }
+
+            function drawAnimal(ptMath, emoji, color, label) {
+                const sx = toSX(ptMath.x);
+                const sy = toSY(ptMath.y);
+                const bodyRadius = Math.max(12, Math.min(18, scale * 0.2));
+                ctx.fillStyle = 'rgba(0,0,0,0.18)';
+                ctx.beginPath();
+                ctx.arc(sx + bodyRadius * 0.12, sy + bodyRadius * 0.12, bodyRadius, 0, 2 * Math.PI);
+                ctx.fill();
+                const grad = ctx.createRadialGradient(sx - bodyRadius * 0.25, sy - bodyRadius * 0.25, bodyRadius * 0.25, sx,
+                    sy, bodyRadius);
+                grad.addColorStop(0, '#ffffff');
+                grad.addColorStop(0.7, color);
+                grad.addColorStop(1, '#333');
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.arc(sx, sy, bodyRadius, 0, 2 * Math.PI);
+                ctx.fill();
+                ctx.strokeStyle = '#222';
+                ctx.lineWidth = Math.max(1.5, bodyRadius * 0.13);
+                ctx.stroke();
+                const fontSizeEmoji = Math.max(18, Math.min(28, bodyRadius * 1.5));
+                ctx.font = `${fontSizeEmoji}px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(emoji, sx, sy - bodyRadius * 0.06);
+                const fontSizeLabel = Math.max(10, Math.min(14, scale * 0.16));
+                ctx.font = `bold ${fontSizeLabel}px "PingFang SC","Microsoft YaHei",sans-serif`;
+                ctx.fillStyle = '#1a1a1a';
+                ctx.textAlign = 'center';
+                ctx.fillText(label, sx, sy - bodyRadius - fontSizeLabel * 0.6);
+                ctx.textAlign = 'start';
+                ctx.textBaseline = 'alphabetic';
+            }
+
+            function drawScene(geo, rabbitPosMath, wolfPosMath) {
+                ctx.clearRect(0, 0, canvasW, canvasH);
+                drawBackground();
+
+                if (!geo) geo = computeGeometry(thetaDeg);
+
+                const { dirX, dirY, D, tD } = geo;
+
+                // 绘制射线 AD
+                const ax = toSX(A.x);
+                const ay = toSY(A.y);
+                const rayExtendT = Math.max(tD || 5, 8);
+                const rayEndX = toSX(A.x + rayExtendT * dirX);
+                const rayEndY = toSY(A.y + rayExtendT * dirY);
+
+                ctx.strokeStyle = '#3a7bd5';
+                ctx.lineWidth = Math.max(2, scale * 0.03);
+                ctx.setLineDash([Math.max(5, scale * 0.07), Math.max(4, scale * 0.05)]);
+                ctx.beginPath();
+                ctx.moveTo(ax, ay);
+                ctx.lineTo(rayEndX, rayEndY);
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                // 绘制可拖拽的 D 点（星形标记）
+                if (D && tD < 30) {
+                    drawDraggablePoint(D);
+                }
+
+                const rPos = rabbitPosMath || A;
+                const wPos = wolfPosMath || B;
+
+                drawAnimal(wPos, '🐺', '#555', '狼');
+                drawAnimal(rPos, '🐰', '#ff6090', '兔');
+
+                // 狼追击虚线
+                if (isAnimating && targetPointMath) {
+                    ctx.strokeStyle = '#999';
+                    ctx.lineWidth = Math.max(1, scale * 0.018);
+                    ctx.setLineDash([Math.max(3, scale * 0.05), Math.max(4, scale * 0.06)]);
+                    ctx.beginPath();
+                    ctx.moveTo(toSX(wPos.x), toSY(wPos.y));
+                    ctx.lineTo(toSX(targetPointMath.x), toSY(targetPointMath.y));
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                }
+            }
+
+            function drawDraggablePoint(ptMath) {
+                const sx = toSX(ptMath.x);
+                const sy = toSY(ptMath.y);
+                const size = Math.max(14, Math.min(24, scale * 0.26));
+                // 外发光
+                ctx.shadowColor = 'rgba(0,0,0,0.3)';
+                ctx.shadowBlur = 8;
+                ctx.fillStyle = '#ff9800';
+                ctx.beginPath();
+                // 五角星形状
+                drawStar(sx, sy, size, size * 0.45, 5);
+                ctx.fill();
+                ctx.shadowColor = 'transparent';
+                ctx.shadowBlur = 0;
+                ctx.strokeStyle = '#fff';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+                // 标签
+                const fontSize = Math.max(11, Math.min(15, scale * 0.17));
+                ctx.fillStyle = '#1a1a1a';
+                ctx.font = `bold ${fontSize}px "PingFang SC","Microsoft YaHei",sans-serif`;
+                ctx.fillText('D (拖动我)', sx + size * 0.8, sy - size * 0.5);
+            }
+
+            function drawStar(cx, cy, outerR, innerR, points) {
+                const step = Math.PI / points;
+                ctx.beginPath();
+                for (let i = 0; i < 2 * points; i++) {
+                    const r = i % 2 === 0 ? outerR : innerR;
+                    const angle = -Math.PI / 2 + i * step;
+                    const x = cx + r * Math.cos(angle);
+                    const y = cy + r * Math.sin(angle);
+                    if (i === 0) ctx.moveTo(x, y);
+                    else ctx.lineTo(x, y);
+                }
+                ctx.closePath();
+            }
+
+            // ---------- 弹窗 ----------
+            function showModal(caught) {
+                if (caught) {
+                    modalIcon.textContent = '💀';
+                    modalTitle.textContent = '兔子被吃掉了！';
+                    modalTitle.className = 'modal-title danger';
+                    modalSubtitle.textContent = '狼在截击点追上了兔子……尝试调整角度吧。';
+                } else {
+                    modalIcon.textContent = '🎉';
+                    modalTitle.textContent = '兔子安全逃脱！';
+                    modalTitle.className = 'modal-title safe';
+                    modalSubtitle.textContent = '兔子成功逃入了森林！';
+                }
+                modalOverlay.classList.add('active');
+                controlPanel.classList.add('disabled-panel');
+            }
+
+            function hideModal() {
+                modalOverlay.classList.remove('active');
+                controlPanel.classList.remove('disabled-panel');
+            }
+
+            // ---------- 动画 ----------
+            function startAnimation() {
+                if (isAnimating) return;
+
+                const geo = computeGeometry(thetaDeg);
+                isDangerous = geo.dangerous;
+                M1_math = geo.M1;
+                M2_math = geo.M2;
+                D_math = geo.D;
+                if (isDangerous) {
+                    targetPointMath = M1_math;
+                    targetDistRabbit = geo.t1;
+                } else {
+                    targetPointMath = D_math;
+                    targetDistRabbit = geo.tD;
+                }
+
+                animRabbitPos = { x: A.x, y: A.y };
+                animWolfPos = { x: B.x, y: B.y };
+
+                const wolfDx = targetPointMath.x - B.x;
+                const wolfDy = targetPointMath.y - B.y;
+                const wolfDist = Math.sqrt(wolfDx * wolfDx + wolfDy * wolfDy);
+                const wolfDirX = wolfDist > 0 ? wolfDx / wolfDist : 0;
+                const wolfDirY = wolfDist > 0 ? wolfDy / wolfDist : 0;
+                const rabbitDirX = geo.sinT;
+                const rabbitDirY = -geo.cosT;
+                const vRabbit = 4;
+                const vWolf = 2;
+
+                isAnimating = true;
+                startBtn.disabled = true;
+                controlPanel.classList.add('disabled-panel');
+                hideModal();
+
+                animStartTime = performance.now();
+
+                function animate(timestamp) {
+                    if (!isAnimating) return;
+
+                    const elapsed = (timestamp - animStartTime) / 1000;
+                    const distRabbit = Math.min(elapsed * vRabbit, targetDistRabbit);
+                    animRabbitPos.x = A.x + rabbitDirX * distRabbit;
+                    animRabbitPos.y = A.y + rabbitDirY * distRabbit;
+
+                    const distWolf = Math.min(elapsed * vWolf, wolfDist);
+                    animWolfPos.x = B.x + wolfDirX * distWolf;
+                    animWolfPos.y = B.y + wolfDirY * distWolf;
+
+                    const currentGeo = computeGeometry(thetaDeg);
+                    drawScene(currentGeo, animRabbitPos, animWolfPos);
+
+                    const rabbitReached = distRabbit >= targetDistRabbit - 0.001;
+                    const wolfReached = distWolf >= wolfDist - 0.001;
+
+                    if (rabbitReached || wolfReached) {
+                        isAnimating = false;
+                        cancelAnimationFrame(animationId);
+                        animationId = null;
+                        startBtn.disabled = false;
+                        controlPanel.classList.remove('disabled-panel');
+
+                        if (isDangerous) {
+                            animRabbitPos.x = M1_math.x;
+                            animRabbitPos.y = M1_math.y;
+                            animWolfPos.x = M1_math.x;
+                            animWolfPos.y = M1_math.y;
+                            drawScene(currentGeo, animRabbitPos, animWolfPos);
+                            showModal(true);
+                        } else {
+                            animRabbitPos.x = D_math.x;
+                            animRabbitPos.y = D_math.y;
+                            drawScene(currentGeo, animRabbitPos, animWolfPos);
+                            showModal(false);
+                        }
+                        return;
+                    }
+
+                    animationId = requestAnimationFrame(animate);
+                }
+
+                animationId = requestAnimationFrame(animate);
+            }
+
+            function resetSimulation(fullReset = true) {
+                if (isAnimating) {
+                    isAnimating = false;
+                    if (animationId) {
+                        cancelAnimationFrame(animationId);
+                        animationId = null;
+                    }
+                }
+                startBtn.disabled = false;
+                controlPanel.classList.remove('disabled-panel');
+                animRabbitPos = { x: A.x, y: A.y };
+                animWolfPos = { x: B.x, y: B.y };
+                hideModal();
+                if (fullReset) {
+                    updateCanvasDimensions();
+                    updateXDFromTheta(); // 确保xD在范围内
+                }
+                const geo = updateStateFromGeometry();
+                drawScene(geo, A, B);
+            }
+
+            // ---------- 拖拽 D 点 ----------
+            function getEventPos(e) {
+                const rect = canvas.getBoundingClientRect();
+                return {
+                    x: e.clientX - rect.left,
+                    y: e.clientY - rect.top
+                };
+            }
+
+            function isNearDot(sx, sy, threshold = 20) {
+                const dx = sx - toSX(currentXD);
+                const dy = sy - toSY(C_y);
+                return Math.sqrt(dx * dx + dy * dy) < threshold;
+            }
+
+            canvas.addEventListener('pointerdown', (e) => {
+                if (isAnimating) return;
+                const pos = getEventPos(e);
+                if (isNearDot(pos.x, pos.y)) {
+                    e.preventDefault();
+                    canvas.setPointerCapture(e.pointerId);
+                    isDragging = true;
+                }
+            });
+
+            canvas.addEventListener('pointermove', (e) => {
+                if (!isDragging) return;
+                e.preventDefault();
+                const pos = getEventPos(e);
+                // 计算新的xD
+                let newXD = (pos.x - cx) / scale;
+                if (newXD < 0) newXD = 0;
+                if (newXD > maxAllowedXD) newXD = maxAllowedXD;
+                currentXD = newXD;
+                updateThetaFromXD();
+                const geo = updateStateFromGeometry();
+                drawScene(geo, A, B);
+            });
+
+            canvas.addEventListener('pointerup', (e) => {
+                if (isDragging) {
+                    isDragging = false;
+                    canvas.releasePointerCapture(e.pointerId);
+                }
+            });
+
+            canvas.addEventListener('pointercancel', (e) => {
+                if (isDragging) {
+                    isDragging = false;
+                    canvas.releasePointerCapture(e.pointerId);
+                }
+            });
+
+            // 触摸时完全阻止默认行为
+            canvas.addEventListener('touchstart', (e) => {
+                if (e.target === canvas) e.preventDefault();
+            }, { passive: false });
+            canvas.addEventListener('touchmove', (e) => {
+                if (e.target === canvas) e.preventDefault();
+            }, { passive: false });
+
+            // ---------- 按钮事件 ----------
+            startBtn.addEventListener('click', () => {
+                if (!isAnimating && !modalOverlay.classList.contains('active')) {
+                    startAnimation();
+                }
+            });
+
+            modalResetBtn.addEventListener('click', () => {
+                resetSimulation(true);
+            });
+
+            // 点击遮罩关闭弹窗并重置
+            modalOverlay.addEventListener('click', (e) => {
+                if (e.target === modalOverlay) {
+                    resetSimulation(true);
+                }
+            });
+
+            // 键盘ESC关闭弹窗
+            window.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape' && modalOverlay.classList.contains('active')) {
+                    resetSimulation(true);
+                }
+            });
+
+            // 窗口大小变化
+            let resizeTimeout;
+            window.addEventListener('resize', () => {
+                clearTimeout(resizeTimeout);
+                resizeTimeout = setTimeout(() => {
+                    if (!isAnimating && !modalOverlay.classList.contains('active')) {
+                        updateCanvasDimensions();
+                        updateXDFromTheta();
+                        const geo = updateStateFromGeometry();
+                        drawScene(geo, A, B);
+                    }
+                }, 200);
+            });
+
+            // ---------- 初始化 ----------
+            function init() {
+                updateCanvasDimensions();
+                updateXDFromTheta(); // 将thetaDeg转为xD并限制
+                const geo = updateStateFromGeometry();
+                drawScene(geo, A, B);
+                hideModal();
+            }
+
+            init();
+            console.log('🐰🐺 兔狼追击模拟已就绪！拖动 D 点调整角度，点击"开始模拟"观看追逐。');
+        })();
+    </script>
+</body>
+</html>
